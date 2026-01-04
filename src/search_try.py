@@ -8,15 +8,21 @@ import openai
 import os
 import pickle
 import uuid
+from dotenv import load_dotenv
 
-openai.api_key = os.environ["OPENAI_API_KEY"]
+# Load environment variables from .env file
+load_dotenv()
+
+# Configure OpenAI
+openai.api_key = os.environ.get("OPENAI_API_KEY")
+openai.api_base = os.environ.get("OPENAI_API_BASE", "https://api.openai.com/v1")
 
 
 def clean_source_gpt35(source : str) -> str:
     for idx in range(8):
         try:
             response = openai.ChatCompletion.create(
-                model="gpt-3.5-turbo",
+                model="gemini-3-pro-preview",
                 messages=[
                     {
                     "role": "user",

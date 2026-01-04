@@ -8,7 +8,7 @@ import time
 import os
 from datasets import load_dataset
 
-def identity(summary, source):
+def identity(summary):
 	return summary
 
 IMPRESSION_FNS = {
@@ -61,7 +61,7 @@ def improve(query : str, idx : int, sources : List[str] = None, summaries : List
 	# idx indicates the website to boost
 	print('query is', query)
 	answers = get_answer(query, summaries = summaries, num_completions = 5, n = 5, loaded_cache = loaded_cache)
-	if sources is None:
+	if sources is None and answers['sources'] and 'source' in answers['sources'][0]:
 		sources = [x['source'] for x in answers['sources']]
 	if summaries is None:
 		summaries = [x['summary'] for x in answers['sources']]

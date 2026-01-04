@@ -185,7 +185,7 @@ def impression_subjective_impression(sentences, query, n = 5, normalize = True, 
         while True:
             try:
                 _response = openai.Completion.create(
-                    model='gpt-3.5-turbo-instruct',
+                    model='gemini-3-pro-preview',
                     prompt = cur_prompt,
                     temperature=0.0,
                     max_tokens=3,
@@ -215,8 +215,12 @@ def impression_subjective_impression(sentences, query, n = 5, normalize = True, 
     return returnable_score_from_scores(scores)
 
 import os
+import threading
 CACHE_FILE = os.environ.get('GLOBAL_CACHE_FILE', 'global_cache.json')
 # CACHE_FILE = 'global_cache.json'
+
+# 线程锁用于保护缓存文件写入
+cache_lock = threading.Lock()
 
 from search_try import search_handler
 from generative_le import generate_answer
@@ -230,21 +234,26 @@ def check_summaries_exist(sources, summaries):
 
 def get_answer(query, summaries = None, n = 5, num_completions = 1, cache_idx = 0, regenerate_answer = False, write_to_cache = True, loaded_cache = None):
     # print(CACHE_FILE, query)
-    if loaded_cache is None:    cache = json.load(open(CACHE_FILE))
+    if loaded_cache is None:
+        with cache_lock:
+            cache = json.load(open(CACHE_FILE))
     else: cache = loaded_cache
     if summaries is None:
         if cache.get(query) is None:
             search_results = search_handler(query, source_count = n)
-            if loaded_cache is None:    cache = json.load(open(CACHE_FILE))
+            if loaded_cache is None:
+                with cache_lock:
+                    cache = json.load(open(CACHE_FILE))
             else: cache = loaded_cache
             cache[query] = [{'sources': search_results['sources'], 'responses': []}]
             if write_to_cache:
-                json.dump(cache, open(CACHE_FILE, 'w'), indent=2)
+                with cache_lock:
+                    json.dump(cache, open(CACHE_FILE, 'w'), indent=2)
         else:
             search_results = cache[query][cache_idx]
 
         summaries = [x['summary'] for x in search_results['sources']]
-    cached_source = check_summaries_exist(cache[query], summaries)
+    cached_source = check_summaries_exist(cache[query], summaries) if cache.get(query) is not None else None
     if not regenerate_answer and cached_source is not None:
         if len(cached_source['responses']) > 0:
             print('Cache Hit')
@@ -256,7 +265,9 @@ def get_answer(query, summaries = None, n = 5, num_completions = 1, cache_idx = 
         answers = generate_answer(query, summaries, num_completions = num_completions) 
     ret_value = None
     # Update the cache
-    if loaded_cache is None:    cache = json.load(open(CACHE_FILE))
+    if loaded_cache is None:
+        with cache_lock:
+            cache = json.load(open(CACHE_FILE))
     else: cache = loaded_cache
 
     if cache.get(query) is None:
@@ -279,6 +290,7 @@ def get_answer(query, summaries = None, n = 5, num_completions = 1, cache_idx = 
             else:
                 cache[query].append({'sources': [{'summary' : x, 'source' : y} for x, y in zip(summaries, cache[query][0]['sources'])], 'responses': [answers]})
     if write_to_cache:
-        json.dump(cache, open(CACHE_FILE, 'w'), indent=2)
+        with cache_lock:
+            json.dump(cache, open(CACHE_FILE, 'w'), indent=2)
 
     return ret_value if ret_value is not None else cache[query][-1] 
